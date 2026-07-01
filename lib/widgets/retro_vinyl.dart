@@ -6,10 +6,10 @@ class RetroVinyl extends StatefulWidget {
   final double size;
 
   const RetroVinyl({
-    Key? key,
+    super.key,
     required this.isPlaying,
     this.size = 180,
-  }) : super(key: key);
+  });
 
   @override
   State<RetroVinyl> createState() => _RetroVinylState();
@@ -110,7 +110,7 @@ class _RetroVinylState extends State<RetroVinyl> with SingleTickerProviderStateM
         shape: BoxShape.circle,
         color: Colors.transparent,
         border: Border.all(
-          color: RetroColors.cream.withOpacity(0.15),
+          color: RetroColors.cream.withValues(alpha: 0.15),
           width: 1.5,
         ),
       ),

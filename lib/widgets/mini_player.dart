@@ -7,7 +7,7 @@ import '../providers/nav_provider.dart';
 import 'retro_equalizer.dart';
 
 class MiniPlayer extends ConsumerWidget {
-  const MiniPlayer({Key? key}) : super(key: key);
+  const MiniPlayer({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -43,7 +43,7 @@ class MiniPlayer extends ConsumerWidget {
             Container(
               height: 4,
               width: double.infinity,
-              color: RetroColors.black.withOpacity(0.1),
+              color: RetroColors.black.withValues(alpha: 0.1),
               alignment: Alignment.centerLeft,
               child: FractionallySizedBox(
                 widthFactor: progress.clamp(0.0, 1.0),

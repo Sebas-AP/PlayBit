@@ -63,7 +63,38 @@ class DownloadNotifier extends StateNotifier<DownloadState> {
     );
 
     try {
-      final response = await http.get(Uri.parse(song.url));
+      String downloadUrl = song.url;
+      if (song.url.startsWith('archive://')) {
+        final identifier = song.id.replaceFirst('archive_', '');
+        final response = await http.get(Uri.parse('https://archive.org/metadata/$identifier/files'));
+        if (response.statusCode == 200) {
+          final Map<String, dynamic> data = json.decode(response.body);
+          final List<dynamic>? files = data['result'];
+          if (files != null && files.isNotEmpty) {
+            final mp3File = files.firstWhere(
+              (f) => f['name'].toString().toLowerCase().endsWith('.mp3'),
+              orElse: () => null,
+            );
+            if (mp3File != null) {
+              final fileName = Uri.encodeComponent(mp3File['name']);
+              downloadUrl = 'https://archive.org/download/$identifier/$fileName';
+            } else {
+              throw Exception('No MP3 file found in Archive item.');
+            }
+          } else {
+            throw Exception('No files in Archive item.');
+          }
+        } else {
+          throw Exception('Failed to fetch Archive files metadata.');
+        }
+      } else if (song.id.startsWith('youtube_') || song.id.startsWith('soundcloud_') ||
+                 song.url.contains('youtube.com') || song.url.contains('youtu.be') ||
+                 song.url.contains('soundcloud.com')) {
+        // Download and convert through local Python backend
+        downloadUrl = 'http://localhost:8080/download?url=${Uri.encodeComponent(song.url)}';
+      }
+
+      final response = await http.get(Uri.parse(downloadUrl));
       if (response.statusCode == 200) {
         final appDir = await getApplicationDocumentsDirectory();
         final filename = '${song.id}.mp3';

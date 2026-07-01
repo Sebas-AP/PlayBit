@@ -10,7 +10,7 @@ import 'downloads_screen.dart';
 import 'player_screen.dart';
 
 class NavigationHolder extends ConsumerWidget {
-  const NavigationHolder({Key? key}) : super(key: key);
+  const NavigationHolder({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

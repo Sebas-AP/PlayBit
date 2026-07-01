@@ -16,7 +16,7 @@ class RetroButton extends StatefulWidget {
   final EdgeInsetsGeometry padding;
 
   const RetroButton({
-    Key? key,
+    super.key,
     this.child,
     this.text,
     this.onTap,
@@ -28,7 +28,7 @@ class RetroButton extends StatefulWidget {
     this.shadowOffset = 4.0,
     this.isFlat = false,
     this.padding = const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-  }) : super(key: key);
+  });
 
   @override
   State<RetroButton> createState() => _RetroButtonState();
@@ -59,7 +59,7 @@ class _RetroButtonState extends State<RetroButton> {
             bottom: -widget.shadowOffset,
             child: Container(
               decoration: BoxDecoration(
-                color: isEnabled ? RetroColors.black : RetroColors.black.withOpacity(0.5),
+                color: isEnabled ? RetroColors.black : RetroColors.black.withValues(alpha: 0.5),
                 borderRadius: BorderRadius.zero,
               ),
             ),

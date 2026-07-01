@@ -13,7 +13,7 @@ class RetroTextField extends StatelessWidget {
   final String? label;
 
   const RetroTextField({
-    Key? key,
+    super.key,
     this.controller,
     this.hintText,
     this.obscureText = false,
@@ -22,7 +22,7 @@ class RetroTextField extends StatelessWidget {
     this.suffixIcon,
     this.onChanged,
     this.label,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +74,7 @@ class RetroTextField extends StatelessWidget {
                     hintText: hintText,
                     hintStyle: GoogleFonts.shareTechMono(
                       fontSize: 14,
-                      color: RetroColors.darkGrey.withOpacity(0.7),
+                      color: RetroColors.darkGrey.withValues(alpha: 0.7),
                     ),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 10,

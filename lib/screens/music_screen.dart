@@ -10,7 +10,7 @@ import '../widgets/retro_window.dart';
 import '../models/song_model.dart';
 
 class MusicScreen extends ConsumerStatefulWidget {
-  const MusicScreen({Key? key}) : super(key: key);
+  const MusicScreen({super.key});
 
   @override
   ConsumerState<MusicScreen> createState() => _MusicScreenState();
@@ -196,6 +196,82 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
             ),
             const SizedBox(height: 12),
 
+            // Folder selector widget
+            if (audioState.selectedFolderPath != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: RetroColors.black, width: 2),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.folder_open, color: Colors.amber, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'DRIVE: ${audioState.selectedFolderPath!}',
+                        style: GoogleFonts.shareTechMono(
+                          fontSize: 12,
+                          color: RetroColors.black,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: () {
+                        audioNotifier.selectFolder();
+                      },
+                      child: Text(
+                        '[CHANGE]',
+                        style: GoogleFonts.shareTechMono(
+                          fontSize: 11,
+                          color: RetroColors.deepRed,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: RetroColors.grey.withValues(alpha: 0.1),
+                  border: Border.all(color: RetroColors.black, width: 2),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'NO FOLDER SELECTED',
+                        style: GoogleFonts.pressStart2p(
+                          fontSize: 7,
+                          color: RetroColors.darkGrey,
+                        ),
+                      ),
+                    ),
+                    RetroButton(
+                      text: 'CHOOSE',
+                      width: 80,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      onTap: () {
+                        audioNotifier.selectFolder();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+
+            const SizedBox(height: 4),
+
             // Controls row: Sort & Scan Buttons
             Row(
               children: [
@@ -321,7 +397,7 @@ class _MusicScreenState extends ConsumerState<MusicScreen> {
                                 child: ListTile(
                                   dense: true,
                                   selected: isCurrent,
-                                  selectedTileColor: RetroColors.navyBlue.withOpacity(0.08),
+                                  selectedTileColor: RetroColors.navyBlue.withValues(alpha: 0.08),
                                   leading: Container(
                                     width: 32,
                                     height: 32,

@@ -20,7 +20,7 @@ class RetroWindow extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
 
   const RetroWindow({
-    Key? key,
+    super.key,
     required this.title,
     required this.child,
     this.onClose,
@@ -36,7 +36,7 @@ class RetroWindow extends StatelessWidget {
     this.width,
     this.height,
     this.padding = const EdgeInsets.all(12.0),
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {

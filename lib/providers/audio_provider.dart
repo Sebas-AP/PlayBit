@@ -4,10 +4,12 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:on_audio_query/on_audio_query.dart' as aq;
+import 'package:just_audio_background/just_audio_background.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:file_picker/file_picker.dart';
 import 'dart:convert';
+import 'package:http/http.dart' as http;
 import '../models/song_model.dart';
 import '../constants/mock_songs.dart';
 import 'download_provider.dart';
@@ -25,6 +27,7 @@ class AudioState {
   final List<SongModel> onlineSongs; // Mock online
   final Map<String, int> playCounts;
   final bool isScanning;
+  final String? selectedFolderPath;
 
   AudioState({
     this.currentSong,
@@ -39,6 +42,7 @@ class AudioState {
     required this.onlineSongs,
     required this.playCounts,
     required this.isScanning,
+    this.selectedFolderPath,
   });
 
   AudioState copyWith({
@@ -54,6 +58,7 @@ class AudioState {
     List<SongModel>? onlineSongs,
     Map<String, int>? playCounts,
     bool? isScanning,
+    String? selectedFolderPath,
   }) {
     return AudioState(
       currentSong: currentSong ?? this.currentSong,
@@ -68,13 +73,13 @@ class AudioState {
       onlineSongs: onlineSongs ?? this.onlineSongs,
       playCounts: playCounts ?? this.playCounts,
       isScanning: isScanning ?? this.isScanning,
+      selectedFolderPath: selectedFolderPath ?? this.selectedFolderPath,
     );
   }
 }
 
 class AudioNotifier extends StateNotifier<AudioState> {
   final AudioPlayer _player = AudioPlayer();
-  final aq.OnAudioQuery _audioQuery = aq.OnAudioQuery();
   final Ref _ref;
 
   StreamSubscription<Duration>? _positionSubscription;
@@ -98,6 +103,7 @@ class AudioNotifier extends StateNotifier<AudioState> {
     _initStreams();
     _loadPlayCounts();
     _syncDownloadedSongs();
+    _loadSelectedFolder();
     
     // Listen to download changes to add them to localSongs
     _ref.listen(downloadProvider, (previous, nextState) {
@@ -167,9 +173,9 @@ class AudioNotifier extends StateNotifier<AudioState> {
       }
     }
 
-    // 3. Keep any existing scanned songs
+    // 3. Keep any existing scanned songs (both device scanned and folder scanned)
     for (var song in state.localSongs) {
-      if (song.id.startsWith('scanned_') && uniqueIds.add(song.id)) {
+      if ((song.id.startsWith('scanned_') || song.id.startsWith('folder_')) && uniqueIds.add(song.id)) {
         combined.add(song);
       }
     }
@@ -177,30 +183,57 @@ class AudioNotifier extends StateNotifier<AudioState> {
     state = state.copyWith(localSongs: combined);
   }
 
-  Future<void> scanLocalSongs() async {
+  Future<void> _loadSelectedFolder() async {
+    final prefs = await SharedPreferences.getInstance();
+    final folderPath = prefs.getString('selected_folder_path');
+    if (folderPath != null) {
+      state = state.copyWith(selectedFolderPath: folderPath);
+      // Automatically scan the folder if we have it saved!
+      _scanFolder(folderPath);
+    }
+  }
+
+  Future<void> selectFolder() async {
+    try {
+      final String? selectedDirectory = await FilePicker.getDirectoryPath();
+      if (selectedDirectory == null) {
+        return;
+      }
+
+      state = state.copyWith(selectedFolderPath: selectedDirectory);
+      
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('selected_folder_path', selectedDirectory);
+
+      await _scanFolder(selectedDirectory);
+    } catch (e) {
+      debugPrint('Error selecting folder: $e');
+    }
+  }
+
+  Future<void> _scanFolder(String path) async {
     if (state.isScanning) return;
     state = state.copyWith(isScanning: true);
 
     try {
-      if (kIsWeb || !Platform.isAndroid && !Platform.isIOS) {
-        // Fallback for non-mobile platforms
+      final dir = Directory(path);
+      if (!await dir.exists()) {
         state = state.copyWith(isScanning: false);
         return;
       }
 
-      // Check permission
       bool permissionGranted = false;
       if (Platform.isAndroid) {
-        // On Android 13+ (API 33), request audio permission. Otherwise storage.
-        if (await Permission.audio.request().isGranted) {
-          permissionGranted = true;
-        } else if (await Permission.storage.request().isGranted) {
+        if (await Permission.audio.request().isGranted ||
+            await Permission.storage.request().isGranted) {
           permissionGranted = true;
         }
       } else if (Platform.isIOS) {
         if (await Permission.storage.request().isGranted) {
           permissionGranted = true;
         }
+      } else {
+        permissionGranted = true;
       }
 
       if (!permissionGranted) {
@@ -208,30 +241,47 @@ class AudioNotifier extends StateNotifier<AudioState> {
         return;
       }
 
-      // Query songs
-      final songs = await _audioQuery.querySongs(
-        sortType: null,
-        orderType: aq.OrderType.ASC_OR_SMALLER,
-        uriType: aq.UriType.EXTERNAL,
-        ignoreCase: true,
-      );
+      final List<SongModel> scannedSongs = [];
+      final audioExtensions = {'.mp3', '.m4a', '.wav', '.ogg', '.flac', '.aac'};
 
-      final scannedSongs = songs
-          .where((song) => song.isMusic == true && song.duration != null && song.duration! > 5000)
-          .map((song) => SongModel(
-                id: 'scanned_${song.id}',
-                title: song.title,
-                artist: song.artist ?? 'Unknown Artist',
-                album: song.album ?? 'Unknown Album',
-                url: song.uri ?? '',
-                isLocal: true,
-                durationMs: song.duration ?? 0,
-                albumArtUrl: null,
-                lyrics: 'Local song loaded from device.',
-              ))
-          .toList();
+      // Helper function to recursively scan directories safely
+      Future<void> scanDir(Directory directory) async {
+        try {
+          await for (final entity in directory.list(recursive: false, followLinks: false)) {
+            if (entity is File) {
+              final filePath = entity.path;
+              final dotIdx = filePath.lastIndexOf('.');
+              if (dotIdx != -1) {
+                final ext = filePath.substring(dotIdx).toLowerCase();
+                if (audioExtensions.contains(ext)) {
+                  final fileName = filePath.split(Platform.pathSeparator).last;
+                  final title = fileName.substring(0, fileName.lastIndexOf('.'));
+                  final songId = 'folder_${filePath.hashCode}';
 
-      // Merge with mock + downloads
+                  scannedSongs.add(SongModel(
+                    id: songId,
+                    title: title,
+                    artist: 'Local Folder',
+                    album: directory.path.split(Platform.pathSeparator).last,
+                    url: filePath,
+                    isLocal: true,
+                    durationMs: 0,
+                    albumArtUrl: null,
+                    lyrics: 'Local file: $filePath',
+                  ));
+                }
+              }
+            } else if (entity is Directory) {
+              await scanDir(entity);
+            }
+          }
+        } catch (e) {
+          debugPrint('Error listing directory ${directory.path}: $e');
+        }
+      }
+
+      await scanDir(dir);
+
       final downloads = _ref.read(downloadProvider).downloadedSongs;
       final uniqueIds = <String>{};
       final combined = <SongModel>[];
@@ -248,8 +298,103 @@ class AudioNotifier extends StateNotifier<AudioState> {
 
       state = state.copyWith(localSongs: combined, isScanning: false);
     } catch (e) {
-      debugPrint('Error scanning songs: $e');
+      debugPrint('Error scanning folder: $e');
       state = state.copyWith(isScanning: false);
+    }
+  }
+
+  Future<void> scanLocalSongs() async {
+    if (state.selectedFolderPath != null) {
+      await _scanFolder(state.selectedFolderPath!);
+    } else {
+      await selectFolder();
+    }
+  }
+
+  Future<String?> _resolveArchiveUrl(String id) async {
+    final identifier = id.replaceFirst('archive_', '');
+    try {
+      final response = await http.get(Uri.parse('https://archive.org/metadata/$identifier/files'));
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> data = json.decode(response.body);
+        final List<dynamic>? files = data['result'];
+        if (files != null && files.isNotEmpty) {
+          // Find first mp3 file
+          final mp3File = files.firstWhere(
+            (f) => f['name'].toString().toLowerCase().endsWith('.mp3'),
+            orElse: () => null,
+          );
+          if (mp3File != null) {
+            final fileName = Uri.encodeComponent(mp3File['name']);
+            return 'https://archive.org/download/$identifier/$fileName';
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error resolving Archive.org URL: $e');
+    }
+    return null;
+  }
+
+  Future<void> searchOnlineSongs(String query) async {
+    if (query.trim().isEmpty) {
+      state = state.copyWith(onlineSongs: kMockOnlineSongs);
+      return;
+    }
+
+    try {
+      final List<SongModel> results = [];
+      
+      // 1. Search YouTube and SoundCloud via Python backend
+      try {
+        final backendUrl = 'http://localhost:8080/search?q=${Uri.encodeComponent(query)}';
+        final response = await http.get(Uri.parse(backendUrl));
+        if (response.statusCode == 200) {
+          final List<dynamic> data = json.decode(response.body);
+          for (var item in data) {
+            results.add(SongModel.fromJson(item as Map<String, dynamic>));
+          }
+        }
+      } catch (e) {
+        debugPrint('Error searching YouTube/SoundCloud backend: $e');
+      }
+
+      // 2. Search Archive.org
+      try {
+        final searchUrl = 'https://archive.org/advancedsearch.php?q=mediatype:audio+AND+format:MP3+AND+(title:${Uri.encodeComponent(query)}+OR+creator:${Uri.encodeComponent(query)})&fl[]=identifier,title,creator,album,downloads&sort[]=downloads+desc&rows=15&output=json';
+        final response = await http.get(Uri.parse(searchUrl));
+        if (response.statusCode == 200) {
+          final Map<String, dynamic> data = json.decode(response.body);
+          final docs = data['response']?['docs'] as List<dynamic>?;
+          if (docs != null) {
+            for (var doc in docs) {
+              final id = doc['identifier'] as String?;
+              if (id == null) continue;
+              final title = doc['title'] as String? ?? 'Unknown Archive Audio';
+              final creator = doc['creator'] as String? ?? 'Internet Archive';
+              final album = doc['album'] as String? ?? 'Archive.org Collection';
+              
+              results.add(SongModel(
+                id: 'archive_$id',
+                title: title,
+                artist: creator,
+                album: album,
+                url: 'archive://$id',
+                isLocal: false,
+                durationMs: 0,
+                albumArtUrl: 'https://archive.org/services/img/$id',
+                lyrics: 'Archive.org Item ID: $id',
+              ));
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('Error searching Archive.org: $e');
+      }
+
+      state = state.copyWith(onlineSongs: results);
+    } catch (e) {
+      debugPrint('Error searching online songs: $e');
     }
   }
 
@@ -265,12 +410,35 @@ class AudioNotifier extends StateNotifier<AudioState> {
         duration: Duration.zero,
       );
 
-      // Play audio
-      if (song.url.startsWith('http')) {
-        await _player.setUrl(song.url);
-      } else {
-        await _player.setFilePath(song.url);
+      String songUrl = song.url;
+      if (song.url.startsWith('archive://')) {
+        final resolvedUrl = await _resolveArchiveUrl(song.id);
+        if (resolvedUrl == null) {
+          throw Exception('Could not resolve Archive.org MP3 file.');
+        }
+        songUrl = resolvedUrl;
+      } else if (song.id.startsWith('youtube_') || song.id.startsWith('soundcloud_') ||
+                 song.url.contains('youtube.com') || song.url.contains('youtu.be') ||
+                 song.url.contains('soundcloud.com')) {
+        // Stream audio using the local Python server redirection
+        songUrl = 'http://localhost:8080/stream?url=${Uri.encodeComponent(song.url)}';
       }
+
+      // Play audio with background capabilities (via MediaItem tag)
+      final audioSource = AudioSource.uri(
+        songUrl.startsWith('http') ? Uri.parse(songUrl) : Uri.file(songUrl),
+        tag: MediaItem(
+          id: song.id,
+          album: song.album,
+          title: song.title,
+          artist: song.artist,
+          artUri: song.albumArtUrl != null && song.albumArtUrl!.startsWith('http')
+              ? Uri.parse(song.albumArtUrl!)
+              : null,
+        ),
+      );
+
+      await _player.setAudioSource(audioSource);
       
       _player.play();
       _incrementPlayCount(song.id);

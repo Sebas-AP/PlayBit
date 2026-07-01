@@ -9,14 +9,21 @@ import '../widgets/retro_text_field.dart';
 import '../widgets/retro_window.dart';
 
 class DownloadsScreen extends ConsumerStatefulWidget {
-  const DownloadsScreen({Key? key}) : super(key: key);
+  const DownloadsScreen({super.key});
 
   @override
   ConsumerState<DownloadsScreen> createState() => _DownloadsScreenState();
 }
 
 class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
-  String _searchQuery = '';
+  final _searchController = TextEditingController();
+  bool _isSearching = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -25,13 +32,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     final downloadNotifier = ref.read(downloadProvider.notifier);
     final audioNotifier = ref.read(audioProvider.notifier);
 
-    // Filter available online songs by search query
-    final filteredOnlineSongs = audioState.onlineSongs.where((song) {
-      final query = _searchQuery.toLowerCase();
-      return song.title.toLowerCase().contains(query) ||
-          song.artist.toLowerCase().contains(query) ||
-          song.album.toLowerCase().contains(query);
-    }).toList();
+    final filteredOnlineSongs = audioState.onlineSongs;
 
     return Scaffold(
       backgroundColor: RetroColors.cream,
@@ -40,15 +41,31 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Net catalog query text input
-            RetroTextField(
-              hintText: 'SEARCH ONLINE DB...',
-              prefixIcon: const Icon(Icons.language, color: RetroColors.black, size: 20),
-              onChanged: (val) {
-                setState(() {
-                  _searchQuery = val;
-                });
-              },
+            // Net catalog query text input Row
+            Row(
+              children: [
+                Expanded(
+                  child: RetroTextField(
+                    controller: _searchController,
+                    hintText: 'SEARCH ONLINE DB...',
+                    prefixIcon: const Icon(Icons.language, color: RetroColors.black, size: 20),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                RetroButton(
+                  text: 'DIAL',
+                  width: 80,
+                  onTap: () async {
+                    setState(() {
+                      _isSearching = true;
+                    });
+                    await audioNotifier.searchOnlineSongs(_searchController.text);
+                    setState(() {
+                      _isSearching = false;
+                    });
+                  },
+                ),
+              ],
             ),
             const SizedBox(height: 16),
 
@@ -61,7 +78,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
               ),
               child: Center(
                 child: Text(
-                  'NET INTERNET ARCHIVE CONNECTED - 28.8Kbps',
+                  'NET MULTI-SOURCE: YT / SC / IA CONNECTED - 56.6Kbps',
                   style: GoogleFonts.pressStart2p(
                     fontSize: 7,
                     color: RetroColors.cream,
@@ -74,44 +91,95 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
 
             // Search results container
             Expanded(
-              child: filteredOnlineSongs.isEmpty
+              child: _isSearching
                   ? Center(
-                      child: Text(
-                        'NO REMOTE AUDIO FOUND.\nCHECK QUERY AND DIAL-UP CONNECTION.',
-                        style: GoogleFonts.pressStart2p(
-                          fontSize: 8,
-                          color: RetroColors.darkGrey,
-                          height: 1.5,
+                      child: RetroWindow(
+                        title: 'DIAL_UP.EXE',
+                        width: 250,
+                        showHeaderControls: false,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(height: 12),
+                            Text(
+                              'CONNECTING TO SERVER...',
+                              style: GoogleFonts.pressStart2p(fontSize: 8, color: RetroColors.black),
+                            ),
+                            const SizedBox(height: 16),
+                            const LinearProgressIndicator(
+                              color: RetroColors.deepRed,
+                              backgroundColor: RetroColors.grey,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                         ),
-                        textAlign: TextAlign.center,
                       ),
                     )
-                  : RetroWindow(
-                      title: 'REMOTE_CATALOG.EXE',
-                      showHeaderControls: false,
-                      padding: EdgeInsets.zero,
-                      child: ListView.builder(
-                        itemCount: filteredOnlineSongs.length,
-                        itemBuilder: (context, index) {
-                          final song = filteredOnlineSongs[index];
-                          final isCurrent = audioState.currentSong?.id == song.id;
-                          final status = downloadState.statuses[song.id] ?? DownloadStatus.idle;
-
-                          // Check if already in downloaded songs
-                          final isAlreadyDownloaded =
-                              downloadState.downloadedSongs.any((s) => s.id == song.id);
-
-                          return Container(
-                            decoration: const BoxDecoration(
-                              border: Border(
-                                bottom: BorderSide(color: RetroColors.black, width: 1.5),
-                              ),
+                  : filteredOnlineSongs.isEmpty
+                      ? Center(
+                          child: Text(
+                            'NO REMOTE AUDIO FOUND.\nENTER QUERY AND CLICK DIAL.',
+                            style: GoogleFonts.pressStart2p(
+                              fontSize: 8,
+                              color: RetroColors.darkGrey,
+                              height: 1.5,
                             ),
-                            child: ListTile(
-                              dense: true,
-                              selected: isCurrent,
-                              selectedTileColor: RetroColors.navyBlue.withOpacity(0.08),
-                              title: Text(
+                            textAlign: TextAlign.center,
+                          ),
+                        )
+                      : RetroWindow(
+                          title: 'REMOTE_CATALOG.EXE',
+                          showHeaderControls: false,
+                          padding: EdgeInsets.zero,
+                          child: ListView.builder(
+                            itemCount: filteredOnlineSongs.length,
+                            itemBuilder: (context, index) {
+                              final song = filteredOnlineSongs[index];
+                              final isCurrent = audioState.currentSong?.id == song.id;
+                              final status = downloadState.statuses[song.id] ?? DownloadStatus.idle;
+
+                              // Check if already in downloaded songs
+                              final isAlreadyDownloaded =
+                                  downloadState.downloadedSongs.any((s) => s.id == song.id);
+
+                              return Container(
+                                decoration: const BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(color: RetroColors.black, width: 1.5),
+                                  ),
+                                ),
+                                child: ListTile(
+                                  dense: true,
+                                  selected: isCurrent,
+                                  selectedTileColor: RetroColors.navyBlue.withValues(alpha: 0.08),
+                                  leading: Container(
+                                    width: 32,
+                                    height: 32,
+                                    decoration: BoxDecoration(
+                                      color: isCurrent ? RetroColors.deepRed : RetroColors.cream,
+                                      border: Border.all(color: RetroColors.black, width: 1.5),
+                                    ),
+                                    child: song.albumArtUrl != null
+                                        ? Image.network(
+                                            song.albumArtUrl!,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (context, error, stackTrace) => Center(
+                                              child: Icon(
+                                                isCurrent ? Icons.music_note : Icons.album,
+                                                size: 16,
+                                                color: isCurrent ? RetroColors.cream : RetroColors.black,
+                                              ),
+                                            ),
+                                          )
+                                        : Center(
+                                            child: Icon(
+                                              isCurrent ? Icons.music_note : Icons.album,
+                                              size: 16,
+                                              color: isCurrent ? RetroColors.cream : RetroColors.black,
+                                            ),
+                                          ),
+                                  ),
+                                  title: Text(
                                 song.title.toUpperCase(),
                                 style: GoogleFonts.pressStart2p(
                                   fontSize: 8,

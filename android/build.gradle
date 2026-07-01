@@ -16,3 +16,37 @@ subprojects {
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
+
+subprojects {
+    def configureNamespace = { proj ->
+        def androidExtension = proj.extensions.findByName("android")
+        if (androidExtension != null) {
+            if (androidExtension.namespace == null) {
+                androidExtension.namespace = "com.retro.reproductor." + proj.name.replaceAll("-", "_")
+            }
+            // Strip deprecated package attribute from Manifest to satisfy AGP 8.x validation
+            def manifestFile = proj.file("src/main/AndroidManifest.xml")
+            if (manifestFile.exists()) {
+                def content = manifestFile.text
+                if (content.contains("package=")) {
+                    def updated = content.replaceAll(/package="[^"]*"/, "")
+                    manifestFile.text = updated
+                }
+            }
+            androidExtension.compileOptions {
+                sourceCompatibility JavaVersion.VERSION_17
+                targetCompatibility JavaVersion.VERSION_17
+            }
+        }
+    }
+    if (project.state.executed) {
+        configureNamespace(project)
+    } else {
+        project.afterEvaluate { configureNamespace(project) }
+    }
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+        kotlinOptions {
+            jvmTarget = "17"
+        }
+    }
+}

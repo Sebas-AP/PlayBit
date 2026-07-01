@@ -10,12 +10,12 @@ class RetroEqualizer extends StatefulWidget {
   final double maxHeight;
 
   const RetroEqualizer({
-    Key? key,
+    super.key,
     required this.isPlaying,
     this.barCount = 12,
     this.barWidth = 8,
     this.maxHeight = 60,
-  }) : super(key: key);
+  });
 
   @override
   State<RetroEqualizer> createState() => _RetroEqualizerState();
@@ -96,7 +96,7 @@ class _RetroEqualizerState extends State<RetroEqualizer> {
           return Container(
             width: widget.barWidth,
             height: height,
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
@@ -105,12 +105,12 @@ class _RetroEqualizerState extends State<RetroEqualizer> {
                   Colors.amber,
                   Colors.green,
                 ],
-                stops: const [0.0, 0.4, 0.9],
+                stops: [0.0, 0.4, 0.9],
               ),
               border: Border(
-                top: const BorderSide(color: RetroColors.black, width: 1),
-                left: const BorderSide(color: RetroColors.black, width: 1),
-                right: const BorderSide(color: RetroColors.black, width: 1),
+                top: BorderSide(color: RetroColors.black, width: 1),
+                left: BorderSide(color: RetroColors.black, width: 1),
+                right: BorderSide(color: RetroColors.black, width: 1),
               ),
             ),
           );

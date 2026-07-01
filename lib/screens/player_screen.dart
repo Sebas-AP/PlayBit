@@ -73,7 +73,7 @@ class RetroSliderThumbShape extends SliderComponentShape {
 }
 
 class PlayerScreen extends ConsumerWidget {
-  const PlayerScreen({Key? key}) : super(key: key);
+  const PlayerScreen({super.key});
 
   String _formatDuration(Duration duration) {
     String twoDigits(int n) => n.toString().padLeft(2, '0');
@@ -199,13 +199,20 @@ class PlayerScreen extends ConsumerWidget {
                           data: SliderTheme.of(context).copyWith(
                             trackHeight: 6,
                             activeTrackColor: RetroColors.deepRed,
-                            inactiveTrackColor: RetroColors.black.withOpacity(0.1),
+                            inactiveTrackColor: RetroColors.black.withValues(alpha: 0.1),
                             thumbShape: const RetroSliderThumbShape(),
                             overlayColor: Colors.transparent,
                           ),
                           child: Slider(
-                            value: audioState.position.inMilliseconds.toDouble(),
-                            max: audioState.duration.inMilliseconds.toDouble(),
+                            value: audioState.position.inMilliseconds.toDouble().clamp(
+                              0.0,
+                              audioState.duration.inMilliseconds.toDouble() > 0
+                                  ? audioState.duration.inMilliseconds.toDouble()
+                                  : 1.0,
+                            ),
+                            max: audioState.duration.inMilliseconds.toDouble() > 0
+                                ? audioState.duration.inMilliseconds.toDouble()
+                                : 1.0,
                             onChanged: (val) {
                               audioNotifier.seek(Duration(milliseconds: val.toInt()));
                             },
